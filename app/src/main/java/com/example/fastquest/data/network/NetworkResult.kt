@@ -62,3 +62,45 @@ fun <T> NetworkResult<T>.getErrorOrNull(): String? {
         else -> null
     }
 }
+/**
+ * Runs an API call and maps every failure to a [NetworkResult.Error] with a
+ * user-facing (pt-BR) message. Coroutine cancellation is always re-thrown.
+ *
+ * @param action short description used in generic messages, e.g. "carregar perguntas"
+ * @param messages optional overrides per HTTP status code
+ */
+suspend fun <T> safeApiCall(
+    action: String,
+    messages: Map<Int, String> = emptyMap(),
+    call: suspend () -> T
+): NetworkResult<T> {
+    return try {
+        NetworkResult.Success(call())
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (e: retrofit2.HttpException) {
+        val code = e.code()
+        val message = messages[code] ?: when (code) {
+            401 -> "Sessão expirada. Faça login novamente."
+            403 -> "Você não tem permissão para acessar este conteúdo."
+            404 -> "Conteúdo não encontrado."
+            in 500..599 -> "Erro no servidor ao $action. Tente novamente."
+            else -> extractBackendMessage(e) ?: "Não foi possível $action (erro $code)."
+        }
+        NetworkResult.Error(message, code)
+    } catch (e: java.io.IOException) {
+        NetworkResult.Error("Erro de conexão. Verifique sua internet e tente novamente.")
+    } catch (e: com.squareup.moshi.JsonDataException) {
+        NetworkResult.Error("Resposta inesperada do servidor ao $action.")
+    } catch (e: Exception) {
+        NetworkResult.Error("Erro inesperado ao $action: ${e.message}")
+    }
+}
+
+/** Reads {"error":{"message":...}} or a plain-text body from a backend error response. */
+private fun extractBackendMessage(e: retrofit2.HttpException): String? {
+    val body = runCatching { e.response()?.errorBody()?.string() }.getOrNull()?.trim()
+    if (body.isNullOrEmpty()) return null
+    val jsonMessage = Regex("\"message\"\\s*:\\s*\"([^\"]*)\"").find(body)?.groupValues?.get(1)
+    return (jsonMessage ?: body).take(200)
+}
