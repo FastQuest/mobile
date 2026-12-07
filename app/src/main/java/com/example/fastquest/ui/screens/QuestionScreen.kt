@@ -1,4 +1,6 @@
-// Question screen - Displays a question with timer, text, and multiple choice options
+// Question screen - Displays a question with timer, statement and multiple choice options.
+// Standalone mode: CONFIRMAR shows the correction and RESPONDER NOVAMENTE resets it.
+// List mode: pages through the list's questions and FINALIZAR sends the attempt.
 package com.example.fastquest.ui.screens
 
 import androidx.compose.foundation.background
@@ -10,11 +12,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -23,21 +28,29 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.fastquest.FastQuestApplication
+import com.example.fastquest.data.model.response.Submission
 import com.example.fastquest.ui.components.*
 import com.example.fastquest.ui.theme.*
 import com.example.fastquest.viewmodel.QuestionViewModel
 import kotlinx.coroutines.delay
 
+/** UI model of an alternative: [id] is the backend option ID, [label] the letter shown. */
 data class QuestionOption(
     val id: String,
-    val text: String
+    val text: String,
+    val label: String = id,
+    val isCorrect: Boolean = false
 )
+
+/** Visual state of an alternative after the answer is revealed. */
+private enum class OptionFeedback { None, Correct, Wrong }
 
 @Composable
 fun QuestionScreen(
@@ -46,274 +59,313 @@ fun QuestionScreen(
     onBackClick: () -> Unit = {},
     onInfoClick: () -> Unit = {},
     onMenuClick: () -> Unit = {},
-    onAnswerSubmitted: () -> Unit = {}
+    menuActions: AppMenuActions? = null,
+    onAnswerSubmitted: (Submission?) -> Unit = {}
 ) {
     val container = (LocalContext.current.applicationContext as FastQuestApplication).container
     val viewModel: QuestionViewModel = viewModel(
-        factory = container.questionViewModelFactory
+        key = "question-$questionId-$questionSetId",
+        factory = container.viewModelFactory
     )
-    
+
     val questionState by viewModel.questionState.collectAsStateWithLifecycle()
     val selectedOptionId by viewModel.selectedOptionId.collectAsStateWithLifecycle()
     val timerSeconds by viewModel.timerSeconds.collectAsStateWithLifecycle()
     val isTimerRunning by viewModel.isTimerRunning.collectAsStateWithLifecycle()
-    
-    // Load question on first composition
-    LaunchedEffect(questionId) {
-        viewModel.loadQuestion(questionId)
+
+    var showInfo by remember { mutableStateOf(false) }
+    var confirmFinish by remember { mutableStateOf(false) }
+
+    LaunchedEffect(questionId, questionSetId) {
+        viewModel.start(questionId, questionSetId)
     }
-    
-    // Timer effect
+
     LaunchedEffect(isTimerRunning) {
         while (isTimerRunning) {
             delay(1000)
             viewModel.incrementTimer()
         }
     }
-    
-    // Navigate on successful answer submission
+
     LaunchedEffect(questionState.answerSubmitted) {
-        if (questionState.answerSubmitted) {
-            onAnswerSubmitted()
-        }
+        if (questionState.answerSubmitted) onAnswerSubmitted(questionState.submission)
     }
-    
-    // Format timer text
-    val hours = timerSeconds / 3600
-    val minutes = (timerSeconds % 3600) / 60
-    val seconds = timerSeconds % 60
-    val timerText = String.format("%02d : %02d : %02d", hours, minutes, seconds)
-    
-    // Map API options to UI options
-    val displayOptions = questionState.options.map { option ->
+
+    val timerText = "%02d : %02d : %02d".format(timerSeconds / 3600, (timerSeconds % 3600) / 60, timerSeconds % 60)
+
+    val displayOptions = questionState.options.mapIndexed { index, option ->
         QuestionOption(
             id = option.id.toString(),
-            text = option.text
+            text = option.text,
+            label = ('A' + index).toString(),
+            isCorrect = option.isCorrect
         )
     }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(QuestionBackgroundRed)
-    ) {
-        when {
-            questionState.isLoading -> {
-                CircularProgressIndicator(
-                    modifier = Modifier.align(Alignment.Center),
-                    color = TextPrimary
-                )
-            }
-            questionState.error != null -> {
-                Column(
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .padding(16.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text(
-                        text = questionState.error ?: "Erro ao carregar questão",
-                        color = TextPrimary,
-                        fontSize = 14.sp
+    val title = when {
+        questionState.isSetMode && questionState.totalQuestions > 0 ->
+            questionLabel(questionState.currentIndex + 1)
+        questionState.question != null -> "Questão #${questionState.question?.id}"
+        else -> ""
+    }
+
+    GradientBackground(gradientColors = if (questionState.isSetMode) OrangeGradient else RedGradient) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            ScreenTopBar(onBackClick = onBackClick, title = title) {
+                if (questionState.question != null) {
+                    CircleIconButton(
+                        icon = Icons.Default.Info,
+                        contentDescription = "Informações",
+                        onClick = { showInfo = true; onInfoClick() },
+                        dark = false
                     )
-                    Button(onClick = { viewModel.loadQuestion(questionId) }) {
-                        Text("Tentar novamente")
-                    }
+                }
+                if (menuActions != null) {
+                    AppMenuButton(actions = menuActions)
+                } else {
+                    CircleIconButton(
+                        icon = Icons.Default.Menu,
+                        contentDescription = "Menu",
+                        onClick = onMenuClick,
+                        dark = false
+                    )
                 }
             }
-            questionState.question != null -> {
-                Column(
-                    modifier = Modifier.fillMaxSize()
-                ) {
-                    // Top bar
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        IconButton(
-                            onClick = onBackClick,
-                            modifier = Modifier
-                                .size(40.dp)
-                                .background(Color.Black, CircleShape)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.ArrowBack,
-                                contentDescription = "Voltar",
-                                tint = TextPrimary
-                            )
-                        }
 
-                        Text(
-                            text = "Questão #${questionState.question?.id?.toString()?.take(8) ?: ""}",
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = TextPrimary
-                        )
-
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            IconButton(
-                                onClick = onInfoClick,
-                                modifier = Modifier
-                                    .size(40.dp)
-                                    .background(TextFieldBackground, CircleShape)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Info,
-                                    contentDescription = "Informações",
-                                    tint = Color.Black
-                                )
-                            }
-
-                            IconButton(
-                                onClick = onMenuClick,
-                                modifier = Modifier
-                                    .size(40.dp)
-                                    .background(TextFieldBackground, CircleShape)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Menu,
-                                    contentDescription = "Menu",
-                                    tint = Color.Black
-                                )
-                            }
-                        }
-                    }
-
-                    // Timer section
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp),
-                        shape = RoundedCornerShape(28.dp),
-                        color = TextFieldBackground
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = timerText,
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color.Black
-                            )
-
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                IconButton(
-                                    onClick = { viewModel.pauseTimer() },
-                                    modifier = Modifier.size(32.dp)
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(16.dp)
-                                            .background(ButtonRed, RoundedCornerShape(2.dp))
-                                    )
-                                }
-
-                                IconButton(
-                                    onClick = { viewModel.startTimer() },
-                                    modifier = Modifier.size(32.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.PlayArrow,
-                                        contentDescription = "Play",
-                                        tint = Color.Black
-                                    )
-                                }
-
-                                IconButton(
-                                    onClick = { viewModel.resetTimer() },
-                                    modifier = Modifier.size(32.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Refresh,
-                                        contentDescription = "Reset",
-                                        tint = Color.Black
-                                    )
-                                }
-                            }
-                        }
-                    }
+            when {
+                questionState.isLoading && questionState.question == null -> LoadingState()
+                questionState.error != null && questionState.question == null ->
+                    ErrorState(message = questionState.error!!, onRetry = { viewModel.retry() })
+                questionState.question != null -> {
+                    TimerBar(
+                        timerText = timerText,
+                        onStop = { viewModel.pauseTimer() },
+                        onPlay = { viewModel.startTimer() },
+                        onReset = { viewModel.resetTimer() }
+                    )
 
                     Spacer(modifier = Modifier.height(16.dp))
 
-                    // Question and options
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f)
-                            .verticalScroll(rememberScrollState())
-                            .padding(horizontal = 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        // Question text
-                        Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(16.dp),
-                            color = CardBackground
+                    Box(modifier = Modifier.weight(1f)) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .verticalScroll(rememberScrollState())
+                                .padding(horizontal = 16.dp),
+                            verticalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
-                            Text(
-                                text = questionState.question?.statement ?: "",
-                                fontSize = 14.sp,
-                                color = TextDark,
-                                lineHeight = 20.sp,
-                                modifier = Modifier.padding(16.dp)
-                            )
+                            WhiteCard {
+                                Text(
+                                    text = questionState.question?.statement.orEmpty(),
+                                    fontSize = 14.sp,
+                                    color = TextDark,
+                                    lineHeight = 20.sp
+                                )
+                            }
+
+                            if (displayOptions.isEmpty()) {
+                                EmptyState("Esta questão ainda não possui alternativas cadastradas.")
+                            }
+
+                            displayOptions.forEach { option ->
+                                val feedback = when {
+                                    !questionState.revealed -> OptionFeedback.None
+                                    option.isCorrect -> OptionFeedback.Correct
+                                    option.id == selectedOptionId -> OptionFeedback.Wrong
+                                    else -> OptionFeedback.None
+                                }
+                                QuestionOptionItem(
+                                    option = option,
+                                    isSelected = selectedOptionId == option.id,
+                                    feedback = feedback,
+                                    onClick = { viewModel.selectOption(option.id) }
+                                )
+                            }
+
+                            if (questionState.revealed) {
+                                val correct = displayOptions.firstOrNull { it.id == selectedOptionId }?.isCorrect == true
+                                Text(
+                                    text = if (correct) "Você acertou!" else "Resposta incorreta. A alternativa correta está destacada em azul.",
+                                    color = TextPrimary,
+                                    fontWeight = FontWeight.Bold,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
 
                             questionState.submissionError?.let { message ->
-                                Text(text = message, color = MaterialTheme.colorScheme.error)
+                                Surface(shape = RoundedCornerShape(12.dp), color = Color.White.copy(alpha = 0.9f)) {
+                                    Text(
+                                        text = message,
+                                        color = MaterialTheme.colorScheme.error,
+                                        fontSize = 13.sp,
+                                        modifier = Modifier.padding(12.dp)
+                                    )
+                                }
                             }
+
+                            Spacer(modifier = Modifier.height(8.dp))
                         }
 
-                        // Options
-                        displayOptions.forEach { option ->
-                            QuestionOptionItem(
-                                option = option,
-                                isSelected = selectedOptionId == option.id,
-                                onClick = { viewModel.selectOption(option.id) }
-                            )
+                        if (questionState.isLoading) {
+                            CircularProgressIndicator(modifier = Modifier.align(Alignment.Center), color = TextPrimary)
                         }
-
-                        Spacer(modifier = Modifier.height(80.dp))
                     }
-                }
 
-                // Confirm button
-                Button(
-                    onClick = { viewModel.submitAnswer(questionSetId) },
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(16.dp)
-                        .width(280.dp)
-                        .height(56.dp),
-                    shape = RoundedCornerShape(28.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = Color.Black,
-                        contentColor = TextPrimary
-                    ),
-                    enabled = selectedOptionId != null && !questionState.isSubmitting
-                ) {
-                    if (questionState.isSubmitting) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(24.dp),
-                            color = TextPrimary
+                    if (questionState.isSetMode) {
+                        SetNavigationBar(
+                            currentIndex = questionState.currentIndex,
+                            total = questionState.totalQuestions,
+                            isLast = questionState.isLastQuestion,
+                            isSubmitting = questionState.isSubmitting,
+                            onPage = { viewModel.goToQuestion(it) },
+                            onPrevious = { viewModel.previousQuestion() },
+                            onNext = { viewModel.nextQuestion() },
+                            onFinish = {
+                                if (questionState.unansweredCount > 0) confirmFinish = true else viewModel.finish()
+                            }
                         )
                     } else {
-                        Text(
-                            text = "CONFIRMAR",
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 1.sp
-                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (questionState.revealed) {
+                                BlackPillButton(
+                                    text = "RESPONDER NOVAMENTE",
+                                    onClick = { viewModel.answerAgain() },
+                                    modifier = Modifier.widthIn(min = 220.dp)
+                                )
+                            } else {
+                                BlackPillButton(
+                                    text = "CONFIRMAR",
+                                    onClick = { viewModel.confirmAnswer() },
+                                    enabled = selectedOptionId != null,
+                                    modifier = Modifier.widthIn(min = 150.dp)
+                                )
+                            }
+                        }
                     }
                 }
             }
         }
+    }
+
+    if (showInfo) {
+        questionState.question?.let { QuestionInfoDialog(question = it, onDismiss = { showInfo = false }) }
+    }
+
+    if (confirmFinish) {
+        AlertDialog(
+            onDismissRequest = { confirmFinish = false },
+            title = { Text("Finalizar lista?") },
+            text = {
+                Text(
+                    "Você deixou ${questionState.unansweredCount} questão(ões) sem resposta. " +
+                        "Elas não contarão na sua nota."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { confirmFinish = false; viewModel.finish() }) { Text("FINALIZAR") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmFinish = false }) { Text("CONTINUAR RESPONDENDO") }
+            }
+        )
+    }
+}
+
+@Composable
+private fun TimerBar(
+    timerText: String,
+    onStop: () -> Unit,
+    onPlay: () -> Unit,
+    onReset: () -> Unit
+) {
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp),
+        shape = RoundedCornerShape(28.dp),
+        color = TextFieldBackground,
+        shadowElevation = 3.dp
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(text = timerText, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.Black)
+            Row {
+                IconButton(onClick = onStop, modifier = Modifier.size(32.dp)) {
+                    Box(
+                        modifier = Modifier
+                            .size(14.dp)
+                            .background(ButtonRed, RoundedCornerShape(2.dp))
+                    )
+                }
+                IconButton(onClick = onPlay, modifier = Modifier.size(32.dp)) {
+                    Icon(Icons.Default.PlayArrow, contentDescription = "Iniciar cronômetro", tint = ButtonDarkBlue)
+                }
+                IconButton(onClick = onReset, modifier = Modifier.size(32.dp)) {
+                    Icon(Icons.Default.Refresh, contentDescription = "Zerar cronômetro", tint = CardOrange)
+                }
+            }
+        }
+    }
+}
+
+/** Bottom bar of list mode: pager over the questions and FINALIZAR on the last one. */
+@Composable
+private fun SetNavigationBar(
+    currentIndex: Int,
+    total: Int,
+    isLast: Boolean,
+    isSubmitting: Boolean,
+    onPage: (Int) -> Unit,
+    onPrevious: () -> Unit,
+    onNext: () -> Unit,
+    onFinish: () -> Unit
+) {
+    if (isLast) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp, vertical = 14.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (total > 1) {
+                SquareArrowButton(
+                    icon = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                    contentDescription = "Questão anterior",
+                    onClick = onPrevious
+                )
+            } else {
+                Spacer(Modifier.size(28.dp))
+            }
+            BlackPillButton(
+                text = "FINALIZAR",
+                onClick = onFinish,
+                isLoading = isSubmitting,
+                modifier = Modifier.widthIn(min = 150.dp)
+            )
+        }
+    } else {
+        PaginationBar(
+            currentPage = currentIndex + 1,
+            totalPages = total,
+            onPageChange = { page ->
+                when (page) {
+                    currentIndex + 2 -> onNext()
+                    currentIndex -> onPrevious()
+                    else -> onPage(page - 1)
+                }
+            },
+            modifier = Modifier.padding(bottom = 6.dp)
+        )
     }
 }
 
@@ -322,48 +374,65 @@ fun QuestionOptionItem(
     option: QuestionOption,
     isSelected: Boolean,
     onClick: () -> Unit
+) = QuestionOptionItem(option, isSelected, OptionFeedback.None, onClick)
+
+@Composable
+private fun QuestionOptionItem(
+    option: QuestionOption,
+    isSelected: Boolean,
+    feedback: OptionFeedback,
+    onClick: () -> Unit
 ) {
+    val borderColor = when (feedback) {
+        OptionFeedback.Correct -> AnswerCorrect
+        OptionFeedback.Wrong -> AnswerWrong
+        OptionFeedback.None -> if (isSelected) Color.Black else Color.Transparent
+    }
     Surface(
         modifier = Modifier
             .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
             .clickable(onClick = onClick)
-            .then(
-                if (isSelected) {
-                    Modifier.border(3.dp, Color.Black, RoundedCornerShape(16.dp))
-                } else {
-                    Modifier
-                }
-            ),
-        shape = RoundedCornerShape(16.dp),
-        color = CardBackground
+            .border(2.dp, borderColor, RoundedCornerShape(20.dp)),
+        shape = RoundedCornerShape(20.dp),
+        color = CardBackground,
+        shadowElevation = 3.dp
     ) {
         Row(
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 14.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.Top
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            // Option letter
+            val (circleColor, contentColor) = when (feedback) {
+                OptionFeedback.Correct -> AnswerCorrect to TextPrimary
+                OptionFeedback.Wrong -> AnswerWrong to TextPrimary
+                OptionFeedback.None -> if (isSelected) Color.Black to TextPrimary else Color.White to Color.Black
+            }
             Box(
                 modifier = Modifier
-                    .size(32.dp)
+                    .size(36.dp)
                     .clip(CircleShape)
-                    .background(if (isSelected) Color.Black else Color.LightGray),
+                    .background(circleColor)
+                    .border(1.dp, Color.Black, CircleShape),
                 contentAlignment = Alignment.Center
             ) {
-                Text(
-                    text = option.id,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = if (isSelected) TextPrimary else Color.Black
-                )
+                when (feedback) {
+                    OptionFeedback.Correct -> Icon(Icons.Default.Check, contentDescription = "Correta", tint = contentColor)
+                    OptionFeedback.Wrong -> Icon(Icons.Default.Close, contentDescription = "Incorreta", tint = contentColor)
+                    OptionFeedback.None -> Text(
+                        text = option.label,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = contentColor
+                    )
+                }
             }
 
-            // Option text
             Text(
                 text = option.text,
                 fontSize = 13.sp,
                 color = TextDark,
-                lineHeight = 18.sp,
+                lineHeight = 17.sp,
                 modifier = Modifier.weight(1f)
             )
         }
