@@ -115,9 +115,9 @@ fun FilterDialog(
                     FilterDropdown(
                         placeholder = "Fonte",
                         selectedLabel = selection.sourceName,
-                        options = availableFilters.sources.map { it.name },
+                        options = availableFilters.sourceList.map { it.name },
                         onOptionSelected = { label ->
-                            val item = availableFilters.sources.first { it.name == label }
+                            val item = availableFilters.sourceList.first { it.name == label }
                             onSelectionChange(selection.copy(sourceId = item.id, sourceName = item.name))
                         }
                     )
@@ -125,7 +125,7 @@ fun FilterDialog(
                     FilterDropdown(
                         placeholder = "Data",
                         selectedLabel = selection.year?.toString(),
-                        options = availableFilters.years.map { it.toString() },
+                        options = availableFilters.yearList.map { it.toString() },
                         onOptionSelected = { label ->
                             onSelectionChange(selection.copy(year = label.toIntOrNull()))
                         }
@@ -134,9 +134,9 @@ fun FilterDialog(
                     FilterDropdown(
                         placeholder = "Disciplina",
                         selectedLabel = selection.subjectName,
-                        options = availableFilters.subjects.map { it.name },
+                        options = availableFilters.subjectList.map { it.name },
                         onOptionSelected = { label ->
-                            val item = availableFilters.subjects.first { it.name == label }
+                            val item = availableFilters.subjectList.first { it.name == label }
                             onSelectionChange(selection.copy(subjectId = item.id, subjectName = item.name))
                         }
                     )
@@ -163,7 +163,7 @@ fun FilterDialog(
 }
 
 @Composable
-private fun FilterDropdown(
+fun FilterDropdown(
     placeholder: String,
     selectedLabel: String?,
     options: List<String>,
