@@ -236,8 +236,8 @@ fun QuestionnaireInfoScreen(
                         fontSize = 14.sp
                     )
                 }
-                FormError(state.infoError)
             }
+            Column(Modifier.padding(horizontal = 32.dp)) { FormError(state.infoError) }
             NextArrow(onClick = { if (viewModel.validateInfo()) onNext() })
         }
     }
@@ -541,11 +541,11 @@ fun CreateQuestionInfoScreen(
                         fontSize = 12.sp
                     )
                 }
-                FormError(state.infoError)
                 if (state.infoError != null && filters.subjectList.isEmpty() && !state.filtersLoading) {
                     TextButton(onClick = viewModel::loadFilters) { Text("Recarregar opções", color = TextPrimary) }
                 }
             }
+            Column(Modifier.padding(horizontal = 32.dp)) { FormError(state.infoError) }
             NextArrow(onClick = { if (viewModel.validateInfo()) onNext() })
         }
     }
@@ -602,12 +602,19 @@ fun CreateQuestionContentScreen(
                     }
                 }
 
+            }
+
+            // Kept out of the scrolling area so the picker and any validation or
+            // server error stay visible next to CONCLUIR
+            Column(
+                modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 CorrectAlternativePicker(
                     count = state.options.size,
                     selected = state.correctIndex,
                     onSelect = viewModel::selectCorrect
                 )
-
                 FormError(state.contentError)
             }
 
