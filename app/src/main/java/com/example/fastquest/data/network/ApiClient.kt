@@ -10,11 +10,16 @@ import okhttp3.OkHttpClient
 import okhttp3.logging.HttpLoggingInterceptor
 import retrofit2.Retrofit
 import retrofit2.converter.moshi.MoshiConverterFactory
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import java.util.concurrent.TimeUnit
 
 /** Provides configured Retrofit API services for the application container. */
 class ApiClient(context: Context) {
     val tokenManager = TokenManager(context.applicationContext)
+    private val sessionScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private val retrofit = createRetrofit()
 
@@ -34,7 +39,10 @@ class ApiClient(context: Context) {
         
         // OkHttp client with interceptors
         val okHttpClient = OkHttpClient.Builder()
-            .addInterceptor(AuthInterceptor(tokenManager))
+            .addInterceptor(AuthInterceptor(tokenManager) {
+                // Token rejected by the backend: end the session so the UI returns to login
+                sessionScope.launch { tokenManager.clearAuthData() }
+            })
             .addInterceptor(loggingInterceptor)
             .connectTimeout(30, TimeUnit.SECONDS)
             .readTimeout(30, TimeUnit.SECONDS)

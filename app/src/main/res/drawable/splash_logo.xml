@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- FastQuest logo centred in the 288dp system splash icon area (visible circle: 192dp) -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="@android:color/transparent" />
+            <size android:width="288dp" android:height="288dp" />
+        </shape>
+    </item>
+    <item
+        android:width="125dp"
+        android:height="125dp"
+        android:drawable="@drawable/fastquest_logo"
+        android:gravity="center" />
+</layer-list>

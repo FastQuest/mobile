@@ -39,6 +39,20 @@ fun FastQuestLogo(modifier: Modifier = Modifier) {
     )
 }
 
+/**
+ * Logo for screen headers. The PNG is a square with wide empty margins, so it is
+ * cropped to a wide box to show the wordmark at the size used in the designs.
+ */
+@Composable
+fun FastQuestHeaderLogo(modifier: Modifier = Modifier, width: androidx.compose.ui.unit.Dp = 160.dp) {
+    Image(
+        painter = painterResource(id = R.drawable.fastquest_logo),
+        contentDescription = "FastQuest",
+        modifier = modifier.size(width = width, height = width * 0.42f),
+        contentScale = ContentScale.Crop
+    )
+}
+
 @Composable
 fun RoundedTextField(
     value: String,
@@ -121,7 +135,10 @@ fun GradientBackground(
                 )
             )
     ) {
-        content()
+        // The activity draws edge-to-edge: keep content clear of the status/navigation bars and the keyboard
+        Box(modifier = Modifier.fillMaxSize().safeDrawingPadding()) {
+            content()
+        }
     }
 }
 

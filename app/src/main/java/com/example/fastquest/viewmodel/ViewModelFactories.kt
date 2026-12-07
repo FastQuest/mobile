@@ -8,75 +8,35 @@ import com.example.fastquest.data.repository.QuestionsRepository
 import com.example.fastquest.data.repository.SubmissionsRepository
 
 /**
- * Factory for AuthViewModel
+ * Single factory for every ViewModel of the app, wired with the repositories
+ * from the AppContainer.
  */
-class AuthViewModelFactory(
-    private val authRepository: AuthRepository
-) : ViewModelProvider.Factory {
-    @Suppress("UNCHECKED_CAST")
-    override fun <T : ViewModel> create(modelClass: Class<T>): T {
-        if (modelClass.isAssignableFrom(AuthViewModel::class.java)) {
-            return AuthViewModel(authRepository) as T
-        }
-        throw IllegalArgumentException("Unknown ViewModel class")
-    }
-}
-
-/**
- * Factory for HomeViewModel
- */
-class HomeViewModelFactory(
+class AppViewModelFactory(
+    private val authRepository: AuthRepository,
     private val questionSetsRepository: QuestionSetsRepository,
-    private val questionsRepository: QuestionsRepository
-) : ViewModelProvider.Factory {
-    @Suppress("UNCHECKED_CAST")
-    override fun <T : ViewModel> create(modelClass: Class<T>): T {
-        if (modelClass.isAssignableFrom(HomeViewModel::class.java)) {
-            return HomeViewModel(questionSetsRepository, questionsRepository) as T
-        }
-        throw IllegalArgumentException("Unknown ViewModel class")
-    }
-}
-
-/**
- * Factory for QuestionViewModel
- */
-class QuestionViewModelFactory(
     private val questionsRepository: QuestionsRepository,
     private val submissionsRepository: SubmissionsRepository
 ) : ViewModelProvider.Factory {
     @Suppress("UNCHECKED_CAST")
-    override fun <T : ViewModel> create(modelClass: Class<T>): T {
-        if (modelClass.isAssignableFrom(QuestionViewModel::class.java)) {
-            return QuestionViewModel(questionsRepository, submissionsRepository) as T
-        }
-        throw IllegalArgumentException("Unknown ViewModel class")
-    }
-}
-
-class FolderDetailsViewModelFactory(
-    private val questionSetsRepository: QuestionSetsRepository
-) : ViewModelProvider.Factory {
-    @Suppress("UNCHECKED_CAST")
-    override fun <T : ViewModel> create(modelClass: Class<T>): T {
-        if (modelClass.isAssignableFrom(FolderDetailsViewModel::class.java)) {
-            return FolderDetailsViewModel(questionSetsRepository) as T
-        }
-        throw IllegalArgumentException("Unknown ViewModel class")
-    }
-}
-
-/**
- * Factory for ResultsViewModel
- */
-class ResultsViewModelFactory(
-    private val submissionsRepository: SubmissionsRepository
-) : ViewModelProvider.Factory {
-    @Suppress("UNCHECKED_CAST")
-    override fun <T : ViewModel> create(modelClass: Class<T>): T {
-        if (modelClass.isAssignableFrom(ResultsViewModel::class.java)) {
-            return ResultsViewModel(submissionsRepository) as T
-        }
-        throw IllegalArgumentException("Unknown ViewModel class")
-    }
+    override fun <T : ViewModel> create(modelClass: Class<T>): T = when {
+        modelClass.isAssignableFrom(AuthViewModel::class.java) ->
+            AuthViewModel(authRepository)
+        modelClass.isAssignableFrom(HomeViewModel::class.java) ->
+            HomeViewModel(questionSetsRepository, questionsRepository)
+        modelClass.isAssignableFrom(QuestionViewModel::class.java) ->
+            QuestionViewModel(questionsRepository, submissionsRepository, questionSetsRepository)
+        modelClass.isAssignableFrom(FolderDetailsViewModel::class.java) ->
+            FolderDetailsViewModel(questionSetsRepository, questionsRepository, submissionsRepository)
+        modelClass.isAssignableFrom(FolderQuestionsViewModel::class.java) ->
+            FolderQuestionsViewModel(questionSetsRepository)
+        modelClass.isAssignableFrom(ResultsViewModel::class.java) ->
+            ResultsViewModel(submissionsRepository, questionSetsRepository)
+        modelClass.isAssignableFrom(ProfileViewModel::class.java) ->
+            ProfileViewModel(authRepository, questionSetsRepository, submissionsRepository)
+        modelClass.isAssignableFrom(CreateQuestionViewModel::class.java) ->
+            CreateQuestionViewModel(questionsRepository, authRepository)
+        modelClass.isAssignableFrom(QuestionnaireViewModel::class.java) ->
+            QuestionnaireViewModel(questionSetsRepository, questionsRepository, authRepository)
+        else -> throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")
+    } as T
 }

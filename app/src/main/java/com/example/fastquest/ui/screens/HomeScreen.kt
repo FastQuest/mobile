@@ -53,7 +53,8 @@ fun HomeScreen(
     showFolders: Boolean = true,
     onFolderClick: (String) -> Unit = {},
     onQuestionClick: (String) -> Unit = {},
-    onCreateClick: () -> Unit = {}
+    onCreateClick: () -> Unit = {},
+    onProfileClick: () -> Unit = {}
 ) {
     val container = (LocalContext.current.applicationContext as FastQuestApplication).container
     val viewModel: HomeViewModel = viewModel(
@@ -135,6 +136,7 @@ fun HomeScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(HomeBackgroundBlue)
+            .safeDrawingPadding()
     ) {
         Column(
             modifier = Modifier.fillMaxSize()
@@ -177,7 +179,7 @@ fun HomeScreen(
                             expanded = showMenu,
                             onHomeClick = { isSearchingFolders = true },
                             onCreateClick = onCreateClick,
-                            onProfileClick = { /* Perfil ainda nao implementado */ },
+                            onProfileClick = onProfileClick,
                             onDismiss = { showMenu = false }
                         )
                     }
@@ -228,7 +230,8 @@ fun HomeScreen(
             // Content list
             Box(
                 modifier = Modifier
-                    .fillMaxSize()
+                    .fillMaxWidth()
+                    .weight(1f)
                     .padding(horizontal = 16.dp)
             ) {
                 when {
@@ -318,95 +321,23 @@ fun HomeScreen(
                             }
 
                             item {
-                                Spacer(modifier = Modifier.height(80.dp))
+                                Spacer(modifier = Modifier.height(16.dp))
                             }
                         }
                     }
                 }
             }
+
+            // Pagination below the list (keeps the current search and filters)
+            PaginationBar(
+                currentPage = if (isSearchingFolders) questionSetsState.currentPage else questionsState.currentPage,
+                totalPages = if (isSearchingFolders) questionSetsState.totalPages else questionsState.totalPages,
+                onPageChange = { page ->
+                    if (isSearchingFolders) viewModel.goToQuestionSetsPage(page) else viewModel.goToQuestionsPage(page)
+                }
+            )
         }
 
-        // Pagination at bottom
-        val currentPage = if (isSearchingFolders) questionSetsState.currentPage else questionsState.currentPage
-        val totalPages = if (isSearchingFolders) questionSetsState.totalPages else questionsState.totalPages
-        
-        if (totalPages > 1) {
-            Row(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(16.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                IconButton(
-                    onClick = {
-                        if (isSearchingFolders) {
-                            viewModel.loadQuestionSets(currentPage - 1)
-                        } else {
-                            viewModel.loadQuestions(currentPage - 1)
-                        }
-                    },
-                    enabled = currentPage > 1,
-                    modifier = Modifier
-                        .size(40.dp)
-                        .background(Color.Black, RoundedCornerShape(20.dp))
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.ArrowBack,
-                        contentDescription = "Anterior",
-                        tint = if (currentPage > 1) TextPrimary else Color.Gray
-                    )
-                }
-
-                // Show up to 3 page numbers
-                val startPage = maxOf(1, currentPage - 1)
-                val endPage = minOf(totalPages, startPage + 2)
-                
-                for (page in startPage..endPage) {
-                    Surface(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clickable {
-                                if (isSearchingFolders) {
-                                    viewModel.loadQuestionSets(page)
-                                } else {
-                                    viewModel.loadQuestions(page)
-                                }
-                            },
-                        shape = RoundedCornerShape(20.dp),
-                        color = if (page == currentPage) TextPrimary else Color.Black
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Text(
-                                text = "$page",
-                                color = if (page == currentPage) Color.Black else TextPrimary,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    }
-                }
-
-                IconButton(
-                    onClick = {
-                        if (isSearchingFolders) {
-                            viewModel.loadQuestionSets(currentPage + 1)
-                        } else {
-                            viewModel.loadQuestions(currentPage + 1)
-                        }
-                    },
-                    enabled = currentPage < totalPages,
-                    modifier = Modifier
-                        .size(40.dp)
-                        .background(Color.Black, RoundedCornerShape(20.dp))
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.ArrowForward,
-                        contentDescription = "Próxima",
-                        tint = if (currentPage < totalPages) TextPrimary else Color.Gray
-                    )
-                }
-            }
-        }
 
         if (showFilterDialog) {
             FilterDialog(

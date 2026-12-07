@@ -3,80 +3,71 @@ package com.example.fastquest.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.fastquest.data.network.NetworkResult
+import com.example.fastquest.data.repository.QuestionSetsRepository
 import com.example.fastquest.data.repository.SubmissionsRepository
 import com.example.fastquest.ui.state.PerformanceUiState
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
 /**
- * ViewModel for Results screen
- * Manages performance metrics and submission history
+ * ViewModel for the Results screen: overall accuracy, accuracy per subject and
+ * attempt history (optionally restricted to one list).
  */
 class ResultsViewModel(
-    private val repository: SubmissionsRepository
+    private val repository: SubmissionsRepository,
+    private val questionSetsRepository: QuestionSetsRepository
 ) : ViewModel() {
-    
-    // Performance UI state
+
     private val _performanceState = MutableStateFlow(PerformanceUiState())
     val performanceState: StateFlow<PerformanceUiState> = _performanceState.asStateFlow()
-    
-    /**
-     * Load performance metrics
-     */
-    fun loadPerformance() {
+
+    private var questionSetId: Int? = null
+
+    fun loadPerformance(questionSetId: Int? = this.questionSetId) {
+        this.questionSetId = questionSetId
         viewModelScope.launch {
             _performanceState.value = _performanceState.value.copy(isLoading = true, error = null)
-            
-            // Load performance metrics
-            when (val metricsResult = repository.getPerformance()) {
-                is NetworkResult.Success -> {
-                    // Load submissions
-                    when (val submissionsResult = repository.getSubmissions(null, 1, 10)) {
-                        is NetworkResult.Success -> {
-                            _performanceState.value = _performanceState.value.copy(
-                                performance = metricsResult.data,
-                                submissions = submissionsResult.data.data,
-                                isLoading = false,
-                                error = null
-                            )
-                        }
-                        is NetworkResult.Error -> {
-                            _performanceState.value = _performanceState.value.copy(
-                                performance = metricsResult.data,
-                                isLoading = false,
-                                error = submissionsResult.message
-                            )
-                        }
-                        is NetworkResult.Loading -> {
-                            _performanceState.value = _performanceState.value.copy(isLoading = true)
-                        }
-                    }
-                }
-                is NetworkResult.Error -> {
-                    _performanceState.value = _performanceState.value.copy(
-                        isLoading = false,
-                        error = metricsResult.message
-                    )
-                }
-                is NetworkResult.Loading -> {
-                    _performanceState.value = _performanceState.value.copy(isLoading = true)
-                }
+
+            val overallDeferred = async { repository.getOverallPerformance() }
+            val subjectsDeferred = async { repository.getPerformance() }
+            val submissionsDeferred = async { repository.getSubmissions(questionSetId, page = 1, perPage = 10) }
+            val setDeferred = async {
+                questionSetId?.let { questionSetsRepository.getQuestionSet(it, includeRelations = false) }
+            }
+
+            val overall = overallDeferred.await()
+            val subjects = subjectsDeferred.await()
+            val submissions = submissionsDeferred.await()
+            val questionSet = (setDeferred.await() as? NetworkResult.Success)?.data
+
+            val firstError = listOf(overall, subjects, submissions)
+                .filterIsInstance<NetworkResult.Error<*>>()
+                .firstOrNull()
+
+            _performanceState.value = if (overall is NetworkResult.Success) {
+                PerformanceUiState(
+                    overall = overall.data,
+                    bySubject = (subjects as? NetworkResult.Success)?.data.orEmpty(),
+                    submissions = (submissions as? NetworkResult.Success)?.data?.items.orEmpty(),
+                    totalSubmissions = (submissions as? NetworkResult.Success)?.data?.pagination?.total ?: 0,
+                    questionSet = questionSet,
+                    // Partial failures still show what loaded
+                    error = null
+                )
+            } else {
+                PerformanceUiState(error = firstError?.message ?: "Não foi possível carregar seus resultados.")
             }
         }
     }
-    
-    /**
-     * Refresh all data
-     */
+
     fun refresh() {
         loadPerformance()
     }
-    
-    /**
-     * Calculate accuracy percentage
-     */
+
+    /** Accuracy percentage (0..100). */
     fun calculateAccuracy(correct: Int, total: Int): Float {
         return if (total > 0) (correct.toFloat() / total.toFloat()) * 100 else 0f
     }

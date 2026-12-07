@@ -1,123 +1,70 @@
 package com.example.fastquest.data.repository
 
+import com.example.fastquest.data.model.request.CreateQuestionSetRequest
 import com.example.fastquest.data.model.response.PaginatedResponse
 import com.example.fastquest.data.model.response.Question
 import com.example.fastquest.data.model.response.QuestionSet
 import com.example.fastquest.data.network.NetworkResult
+import com.example.fastquest.data.network.safeApiCall
 import com.example.fastquest.data.network.service.QuestionSetsApiService
-import kotlinx.coroutines.CancellationException
-import retrofit2.HttpException
-import java.io.IOException
 
 /**
- * Repository for question sets operations
+ * Repository for question sets ("pastas"/"listas") operations
  */
 class QuestionSetsRepository(
     private val apiService: QuestionSetsApiService
 ) {
-    
-    /**
-     * Get paginated list of question sets
-     * @param page Page number
-     * @param perPage Items per page
-     * @param searchTerm Optional search term
-     * @param isPrivate Optional privacy filter
-     * @param includeRelations Whether to include user and questions
-     * @return NetworkResult with paginated question sets or error
-     */
+
     suspend fun getQuestionSets(
         page: Int = 1,
         perPage: Int = 10,
         orderBy: String = "created_at desc",
         searchTerm: String? = null,
         isPrivate: Boolean? = null,
+        userId: Int? = null,
         includeRelations: Boolean = true
-    ): NetworkResult<PaginatedResponse<QuestionSet>> {
-        return try {
-            val include = if (includeRelations) "user,questions" else null
-            val response = apiService.getQuestionSets(
-                page = page,
-                perPage = perPage,
-                orderBy = orderBy,
-                searchTerm = searchTerm,
-                isPrivate = isPrivate,
-                include = include
-            )
-            NetworkResult.Success(response)
-        } catch (e: HttpException) {
-            NetworkResult.Error(
-                message = when (e.code()) {
-                    401 -> "Session expired. Please login again."
-                    404 -> "No question sets found"
-                    else -> "Failed to load question sets: ${e.message()}"
-                },
-                code = e.code()
-            )
-        } catch (e: IOException) {
-            NetworkResult.Error("Network error. Please check your connection.")
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            NetworkResult.Error("An unexpected error occurred: ${e.message}")
-        }
+    ): NetworkResult<PaginatedResponse<QuestionSet>> = safeApiCall("carregar as pastas") {
+        apiService.getQuestionSets(
+            page = page,
+            perPage = perPage,
+            orderBy = orderBy,
+            userId = userId,
+            isPrivate = isPrivate,
+            searchTerm = searchTerm?.takeIf { it.isNotBlank() },
+            include = if (includeRelations) "user,questions" else "user"
+        )
     }
-    
-    /**
-     * Get a specific question set by ID
-     * @param id Question set ID
-     * @param includeRelations Whether to include user and questions
-     * @return NetworkResult with question set or error
-     */
+
     suspend fun getQuestionSet(
         id: Int,
         includeRelations: Boolean = true
-    ): NetworkResult<QuestionSet> {
-        return try {
-            val include = if (includeRelations) "user,questions" else null
-            val questionSet = apiService.getQuestionSet(id, include)
-            NetworkResult.Success(questionSet)
-        } catch (e: HttpException) {
-            NetworkResult.Error(
-                message = when (e.code()) {
-                    401 -> "Session expired. Please login again."
-                    404 -> "Question set not found"
-                    else -> "Failed to load question set: ${e.message()}"
-                },
-                code = e.code()
-            )
-        } catch (e: IOException) {
-            NetworkResult.Error("Network error. Please check your connection.")
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            NetworkResult.Error("An unexpected error occurred: ${e.message}")
-        }
+    ): NetworkResult<QuestionSet> = safeApiCall(
+        action = "carregar a pasta",
+        messages = mapOf(404 to "Pasta não encontrada.")
+    ) {
+        apiService.getQuestionSet(id, if (includeRelations) "user,questions" else "user")
     }
-    
-    /**
-     * Get all questions in a specific question set
-     * @param id Question set ID
-     * @return NetworkResult with list of questions or error
-     */
-    suspend fun getQuestionSetQuestions(id: Int): NetworkResult<List<Question>> {
-        return try {
-            val questions = apiService.getQuestionSetQuestions(id)
-            NetworkResult.Success(questions)
-        } catch (e: HttpException) {
-            NetworkResult.Error(
-                message = when (e.code()) {
-                    401 -> "Session expired. Please login again."
-                    404 -> "Question set not found"
-                    else -> "Failed to load questions: ${e.message()}"
-                },
-                code = e.code()
+
+    suspend fun getQuestionSetQuestions(id: Int): NetworkResult<List<Question>> =
+        safeApiCall("carregar as perguntas da pasta") { apiService.getQuestionSetQuestions(id) }
+
+    suspend fun createQuestionSet(
+        name: String,
+        type: String,
+        description: String,
+        isPrivate: Boolean,
+        userId: Int,
+        questionIds: List<Int>
+    ): NetworkResult<QuestionSet> = safeApiCall("criar o questionário") {
+        apiService.createQuestionSet(
+            CreateQuestionSetRequest(
+                name = name.trim(),
+                type = type,
+                description = description.trim(),
+                isPrivate = isPrivate,
+                userId = userId,
+                questions = questionIds
             )
-        } catch (e: IOException) {
-            NetworkResult.Error("Network error. Please check your connection.")
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            NetworkResult.Error("An unexpected error occurred: ${e.message}")
-        }
+        )
     }
 }

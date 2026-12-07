@@ -47,3 +47,12 @@ val TagRed = Color(0xFFA85858)
 val TagBlue = Color(0xFF3D5A7A)
 val TagOrange = Color(0xFFE8B44C)
 val TagBrown = Color(0xFF8B6F47)
+// Screen gradients taken from the Figma exports
+val SplashGradient = listOf(Color(0xFFE3B458), Color(0xFFC3711F))
+val OrangeGradient = listOf(Color(0xFFCB8048), Color(0xFFB0573A))
+val RedGradient = listOf(Color(0xFFA9474A), Color(0xFF5A1622))
+val BlueGradient = listOf(Color(0xFF6A8AB4), Color(0xFF1F3D6A))
+
+// Answer feedback
+val AnswerCorrect = Color(0xFF1F3D6A)
+val AnswerWrong = Color(0xFFA9474A)

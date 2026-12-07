@@ -20,6 +20,8 @@ class AppNavigationTest {
         val questionRoute = Screen.Question.route
         val folderDetailsRoute = Screen.FolderDetails.route
         val resultsRoute = Screen.Results.route
+        val splashRoute = Screen.Splash.route
+        val profileRoute = Screen.Profile.route
 
         // Assert
         assertEquals("login", loginRoute)
@@ -28,7 +30,9 @@ class AppNavigationTest {
         assertEquals("create", createRoute)
         assertEquals("question/{questionId}?questionSetId={questionSetId}", questionRoute)
         assertEquals("folder/{folderId}", folderDetailsRoute)
-        assertEquals("results", resultsRoute)
+        assertEquals("results?questionSetId={questionSetId}", resultsRoute)
+        assertEquals("splash", splashRoute)
+        assertEquals("profile", profileRoute)
     }
 
     @Test
@@ -63,12 +67,12 @@ class AppNavigationTest {
     }
 
     @Test
-    fun `login should be the start destination`() {
+    fun `splash should be the start destination`() {
         // Arrange
-        val startDestination = Screen.Login.route
+        val startDestination = Screen.Splash.route
 
         // Assert
-        assertEquals("login", startDestination)
+        assertEquals("splash", startDestination)
     }
 
     @Test
@@ -134,11 +138,11 @@ class AppNavigationTest {
     fun `navigation from folder details to results should work`() {
         // Arrange
         val currentRoute = Screen.FolderDetails.createRoute("123")
-        val targetRoute = Screen.Results.route
+        val targetRoute = Screen.Results.createRoute(123)
 
         // Assert
         assertNotEquals(currentRoute, targetRoute)
-        assertEquals("results", targetRoute)
+        assertEquals("results?questionSetId=123", targetRoute)
     }
 
     @Test
@@ -151,11 +155,23 @@ class AppNavigationTest {
             Screen.Create.route,
             Screen.Question.route,
             Screen.FolderDetails.route,
-            Screen.Results.route
+            Screen.Results.route,
+            Screen.Splash.route,
+            Screen.Profile.route,
+            Screen.FolderQuestions.route,
+            Screen.QuestionnaireInfo.route,
+            Screen.QuestionnaireQuestions.route,
+            Screen.QuestionnaireAddExisting.route,
+            Screen.QuestionnaireNewQuestionInfo.route,
+            Screen.QuestionnaireNewQuestionContent.route,
+            Screen.CreateQuestionInfo.route,
+            Screen.CreateQuestionContent.route,
+            Screen.QuestionnaireFlow.route,
+            Screen.QuestionCreationFlow.route
         )
 
         // Assert
-        assertEquals(7, routes.size) // All routes are unique
+        assertEquals(19, routes.size) // All routes are unique
     }
 
     @Test
