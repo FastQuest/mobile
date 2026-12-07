@@ -43,6 +43,7 @@ fun CreateScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(CreateBackgroundOrange)
+            .safeDrawingPadding()
     ) {
         Column(
             modifier = Modifier.fillMaxSize()
