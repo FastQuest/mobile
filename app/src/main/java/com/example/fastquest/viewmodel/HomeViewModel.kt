@@ -69,7 +69,7 @@ class HomeViewModel(
             when (result) {
                 is NetworkResult.Success -> {
                     _questionSetsState.value = _questionSetsState.value.copy(
-                        questionSets = result.data.data,
+                        questionSets = result.data.items,
                         isLoading = false,
                         currentPage = result.data.pagination.currentPage,
                         totalPages = result.data.pagination.totalPages,
@@ -111,7 +111,7 @@ class HomeViewModel(
             when (result) {
                 is NetworkResult.Success -> {
                     _questionsState.value = _questionsState.value.copy(
-                        questions = result.data.data,
+                        questions = result.data.items,
                         isLoading = false,
                         currentPage = result.data.pagination.currentPage,
                         totalPages = result.data.pagination.totalPages,
