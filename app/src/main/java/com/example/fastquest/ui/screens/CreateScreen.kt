@@ -3,6 +3,8 @@ package com.example.fastquest.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
@@ -25,7 +27,8 @@ fun CreateScreen(
     onBackClick: () -> Unit = {},
     onMenuClick: () -> Unit = {},
     onCreateQuestionnaireClick: () -> Unit = {},
-    onCreateQuestionClick: () -> Unit = {}
+    onCreateQuestionClick: () -> Unit = {},
+    menuActions: AppMenuActions? = null
 ) {
     val titleText = "DÊ VOZ ÀS SUAS IDEIAS!"
     val subtitleText = "Selecione abaixo se deseja criar um novo questionário completo ou adicionar uma questão individual. Você poderá personalizar os detalhes após sua escolha."
@@ -65,17 +68,21 @@ fun CreateScreen(
                     )
                 }
 
-                IconButton(
-                    onClick = onMenuClick,
-                    modifier = Modifier
-                        .size(40.dp)
-                        .background(TextFieldBackground, RoundedCornerShape(20.dp))
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Menu,
-                        contentDescription = "Menu",
-                        tint = Color.Black
-                    )
+                if (menuActions != null) {
+                    AppMenuButton(actions = menuActions)
+                } else {
+                    IconButton(
+                        onClick = onMenuClick,
+                        modifier = Modifier
+                            .size(40.dp)
+                            .background(TextFieldBackground, RoundedCornerShape(20.dp))
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Menu,
+                            contentDescription = "Menu",
+                            tint = Color.Black
+                        )
+                    }
                 }
             }
 
@@ -83,6 +90,7 @@ fun CreateScreen(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
                     .padding(horizontal = 24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(24.dp)
@@ -133,7 +141,7 @@ fun CreateScreen(
                     onButtonClick = onCreateQuestionClick
                 )
 
-                Spacer(modifier = Modifier.weight(1f))
+                Spacer(modifier = Modifier.height(24.dp))
             }
         }
     }
