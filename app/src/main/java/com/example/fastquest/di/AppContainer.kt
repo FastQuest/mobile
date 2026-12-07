@@ -6,11 +6,7 @@ import com.example.fastquest.data.repository.AuthRepository
 import com.example.fastquest.data.repository.QuestionSetsRepository
 import com.example.fastquest.data.repository.QuestionsRepository
 import com.example.fastquest.data.repository.SubmissionsRepository
-import com.example.fastquest.viewmodel.AuthViewModelFactory
-import com.example.fastquest.viewmodel.FolderDetailsViewModelFactory
-import com.example.fastquest.viewmodel.HomeViewModelFactory
-import com.example.fastquest.viewmodel.QuestionViewModelFactory
-import com.example.fastquest.viewmodel.ResultsViewModelFactory
+import com.example.fastquest.viewmodel.AppViewModelFactory
 
 class AppContainer(context: Context) {
     private val apiClient = ApiClient(context.applicationContext)
@@ -24,9 +20,17 @@ class AppContainer(context: Context) {
         apiClient.answersService
     )
 
-    val authViewModelFactory = AuthViewModelFactory(authRepository)
-    val homeViewModelFactory = HomeViewModelFactory(questionSetsRepository, questionsRepository)
-    val questionViewModelFactory = QuestionViewModelFactory(questionsRepository, submissionsRepository)
-    val resultsViewModelFactory = ResultsViewModelFactory(submissionsRepository)
-    val folderDetailsViewModelFactory = FolderDetailsViewModelFactory(questionSetsRepository)
+    val viewModelFactory = AppViewModelFactory(
+        authRepository = authRepository,
+        questionSetsRepository = questionSetsRepository,
+        questionsRepository = questionsRepository,
+        submissionsRepository = submissionsRepository
+    )
+
+    // Names kept for the existing screens
+    val authViewModelFactory get() = viewModelFactory
+    val homeViewModelFactory get() = viewModelFactory
+    val questionViewModelFactory get() = viewModelFactory
+    val resultsViewModelFactory get() = viewModelFactory
+    val folderDetailsViewModelFactory get() = viewModelFactory
 }
